@@ -1,0 +1,7 @@
+/* qgis2web custom CSS. Loaded after the generated map styles. */
+
+.leaflet-tooltip {
+  white-space: normal !important;
+  width: 170px;
+  text-align: left;
+}

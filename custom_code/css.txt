@@ -1,0 +1,12 @@
+.hide-obl-labels .css_obl_merged_1 { display: none !important; }
+.hide-point-labels .css__2 { display: none !important; }
+
+
+.leaflet-tooltip {
+  white-space: normal !important;
+  width: 170px;
+  text-align: left;
+}
+
+.hide-point-labels .css__2, .hide-point-labels .css__4 { display: none !important; }
+.arms-icon { object-fit: contain; }
