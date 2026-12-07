@@ -40,3 +40,215 @@ oldPoints.forEach(function (l) {
   }
 });
 
+// ---- пошук закладів за назвою ----
+var SearchControl = L.Control.extend({
+  options: { position: 'topright' },
+  onAdd: function () {
+    var box = L.DomUtil.create('div', 'search-box');
+    box.innerHTML =
+      '<input type="text" id="search-input" placeholder="Пошук закладу за назвою…" autocomplete="off">' +
+      '<div id="search-results"></div>';
+    L.DomEvent.disableClickPropagation(box);
+    L.DomEvent.disableScrollPropagation(box);
+    return box;
+  }
+});
+map.addControl(new SearchControl());
+
+var searchItems = [];
+layer__4.eachLayer(function (l) {
+  var name = l.feature.properties['name_full'];
+  if (name) {
+    searchItems.push({ name: String(name), lower: String(name).toLowerCase(), layer: l });
+  }
+});
+
+// перехід до знайденого закладу (рівень 16 + синє кільце на 5 с)
+var highlight = null;
+function goToItem(item) {
+  var l = item.layer;
+  var ll = l.getLatLng();
+  if (highlight) { map.removeLayer(highlight); highlight = null; }
+  map.setView(ll, 16, { animate: false });
+  cluster__4.zoomToShowLayer(l, function () {
+    l.openPopup();
+    highlight = L.circleMarker(ll, {
+      radius: 22, color: '#1565C0', weight: 4, fill: false, interactive: false
+    }).addTo(map);
+    setTimeout(function () {
+      if (highlight) { map.removeLayer(highlight); highlight = null; }
+    }, 5000);
+  });
+}
+
+var searchInput = document.getElementById('search-input');
+var searchResults = document.getElementById('search-results');
+
+searchInput.addEventListener('input', function () {
+  var q = searchInput.value.trim().toLowerCase();
+  searchResults.innerHTML = '';
+  if (q.length < 2) return;
+  var found = searchItems.filter(function (i) { return i.lower.indexOf(q) !== -1 && passesFilter(i.layer); }).slice(0, 10);
+  if (found.length === 0) {
+    searchResults.innerHTML = '<div class="search-empty">Нічого не знайдено</div>';
+    return;
+  }
+  found.forEach(function (item) {
+    var row = document.createElement('div');
+    row.className = 'search-row';
+    row.textContent = item.name;
+    row.addEventListener('click', function () {
+      searchResults.innerHTML = '';
+      searchInput.value = item.name;
+      goToItem(item);
+    });
+    searchResults.appendChild(row);
+  });
+});
+
+// ---- фільтри ----
+var allPoints = [];
+layer__4.eachLayer(function (l) { allPoints.push(l); });
+
+var accessItems = [
+  { value: "безбар'єрний",          symbol: '●', color: '#2E7D32' },
+  { value: "частково безбар'єрний", symbol: '▲', color: '#F9A825' },
+  { value: "бар'єрний",             symbol: '■', color: '#C62828' },
+  { value: 'не визначено',          symbol: '●', color: '#757575' }
+];
+
+var filterState = { access: {}, category: '', hromada: '' };
+accessItems.forEach(function (a) { filterState.access[a.value] = true; });
+
+function passesFilter(l) {
+  var p = l.feature.properties;
+  var a = p['access_status'] || 'не визначено';
+  if (filterState.access[a] === false) return false;
+  if (filterState.category && p['category_main'] !== filterState.category) return false;
+  if (filterState.hromada && p['hromada_origin'] !== filterState.hromada) return false;
+  return true;
+}
+
+// перебудова кластера лише з потрібними точками
+function applyFilters() {
+  var visible = allPoints.filter(passesFilter);
+  map.closePopup();
+  cluster__4.clearLayers();
+  cluster__4.addLayers(visible);
+  var counter = document.getElementById('filter-counter');
+  if (counter) { counter.textContent = 'Показано: ' + visible.length + ' з ' + allPoints.length; }
+}
+
+var FilterControl = L.Control.extend({
+  options: { position: 'bottomleft' },
+  onAdd: function () {
+    var box = L.DomUtil.create('div', 'filter-box');
+    var title = L.DomUtil.create('div', 'filter-title', box);
+    title.textContent = 'Доступність';
+    accessItems.forEach(function (a) {
+      var label = L.DomUtil.create('label', 'filter-row', box);
+      var cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.checked = true;
+      cb.addEventListener('change', function () {
+        filterState.access[a.value] = cb.checked;
+        applyFilters();
+      });
+      var sym = document.createElement('span');
+      sym.textContent = a.symbol;
+      sym.style.color = a.color;
+      sym.className = 'filter-symbol';
+      var txt = document.createElement('span');
+      txt.textContent = a.value;
+      label.appendChild(cb);
+      label.appendChild(sym);
+      label.appendChild(txt);
+    });
+    var counter = L.DomUtil.create('div', 'filter-counter', box);
+    counter.id = 'filter-counter';
+    L.DomEvent.disableClickPropagation(box);
+    L.DomEvent.disableScrollPropagation(box);
+    return box;
+  }
+});
+map.addControl(new FilterControl());
+applyFilters();
+
+// ---- фільтр за категорією (список збирається з даних) ----
+var categoryList = [];
+allPoints.forEach(function (l) {
+  var c = l.feature.properties['category_main'];
+  if (c && categoryList.indexOf(c) === -1) { categoryList.push(c); }
+});
+categoryList.sort(function (a, b) { return a.localeCompare(b, 'uk'); });
+
+var CategoryControl = L.Control.extend({
+  options: { position: 'bottomleft' },
+  onAdd: function () {
+    var box = L.DomUtil.create('div', 'filter-box');
+    var title = L.DomUtil.create('div', 'filter-title', box);
+    title.textContent = 'Категорія';
+    var sel = document.createElement('select');
+    sel.className = 'category-select';
+    var all = document.createElement('option');
+    all.value = '';
+    all.textContent = 'Усі категорії';
+    sel.appendChild(all);
+    categoryList.forEach(function (c) {
+      var o = document.createElement('option');
+      o.value = c;
+      o.textContent = c;
+      sel.appendChild(o);
+    });
+    sel.addEventListener('change', function () {
+      filterState.category = sel.value;
+      applyFilters();
+    });
+    box.appendChild(sel);
+    L.DomEvent.disableClickPropagation(box);
+    L.DomEvent.disableScrollPropagation(box);
+    return box;
+  }
+});
+map.addControl(new CategoryControl());
+
+// ---- фільтр за громадою, з якої переміщено (список збирається з даних) ----
+var hromadaList = [];
+allPoints.forEach(function (l) {
+  var h = l.feature.properties['hromada_origin'];
+  if (h && hromadaList.indexOf(h) === -1) { hromadaList.push(h); }
+});
+hromadaList.sort(function (a, b) { return a.localeCompare(b, 'uk'); });
+
+// у списку показуємо коротку назву, а в даних порівнюємо повну
+function shortHromada(h) { return h.replace(' територіальна громада', ' громада'); }
+
+var HromadaControl = L.Control.extend({
+  options: { position: 'bottomleft' },
+  onAdd: function () {
+    var box = L.DomUtil.create('div', 'filter-box');
+    var title = L.DomUtil.create('div', 'filter-title', box);
+    title.textContent = 'Громада (звідки переміщено)';
+    var sel = document.createElement('select');
+    sel.className = 'category-select';
+    var all = document.createElement('option');
+    all.value = '';
+    all.textContent = 'Усі громади';
+    sel.appendChild(all);
+    hromadaList.forEach(function (h) {
+      var o = document.createElement('option');
+      o.value = h;
+      o.textContent = shortHromada(h);
+      sel.appendChild(o);
+    });
+    sel.addEventListener('change', function () {
+      filterState.hromada = sel.value;
+      applyFilters();
+    });
+    box.appendChild(sel);
+    L.DomEvent.disableClickPropagation(box);
+    L.DomEvent.disableScrollPropagation(box);
+    return box;
+  }
+});
+map.addControl(new HromadaControl());
