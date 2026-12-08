@@ -40,6 +40,35 @@ oldPoints.forEach(function (l) {
   }
 });
 
+// ---- форма значків «Поточне місце» за статусом доступності (як у легенді) ----
+// qgis2web інколи виводить трикутник замість кола. Тут для статусів «коло» ставимо справжнє коло.
+var circleStatuses = ["безбар'єрний", 'не визначено'];
+var wrongShape = [];
+layer__4.eachLayer(function (l) {
+  var s = l.feature.properties['access_status'] || 'не визначено';
+  // у «фігурних» значків qgis2web є параметр shape; у звичайного кола його немає
+  if (circleStatuses.indexOf(s) !== -1 && l.options.shape) { wrongShape.push(l); }
+});
+wrongShape.forEach(function (l) {
+  var o = l.options;
+  var m = L.circleMarker(l.getLatLng(), {
+    pane: o.pane, radius: o.radius, color: o.color, weight: o.weight, opacity: o.opacity,
+    fillColor: o.fillColor, fillOpacity: o.fillOpacity, interactive: true
+  });
+  m.feature = l.feature;
+  var popup = l.getPopup();
+  if (popup) { m.bindPopup(popup.getContent(), { maxHeight: popup.options.maxHeight || 400 }); }
+  var tip = l.getTooltip();
+  if (tip) {
+    m.bindTooltip(tip.getContent(), {
+      permanent: tip.options.permanent, direction: tip.options.direction,
+      offset: tip.options.offset, className: tip.options.className, opacity: tip.options.opacity
+    });
+  }
+  layer__4.removeLayer(l);
+  layer__4.addLayer(m);
+});
+
 // ---- пошук закладів за назвою ----
 var SearchControl = L.Control.extend({
   options: { position: 'topright' },
@@ -137,7 +166,44 @@ function applyFilters() {
   cluster__4.addLayers(visible);
   var counter = document.getElementById('filter-counter');
   if (counter) { counter.textContent = 'Показано: ' + visible.length + ' з ' + allPoints.length; }
+  updateFilterToggle();
 }
+
+// ---- кнопка «Фільтри»: показати / сховати панелі фільтрів ----
+// на телефоні (вузький екран) панелі спочатку сховані
+var filtersHidden = window.matchMedia('(max-width: 600px)').matches;
+var filterToggleBtn = null;
+
+function filtersAreActive() {
+  if (filterState.category || filterState.hromada) { return true; }
+  return accessItems.some(function (a) { return filterState.access[a.value] === false; });
+}
+function updateFilterToggle() {
+  map.getContainer().classList.toggle('filters-hidden', filtersHidden);
+  if (!filterToggleBtn) { return; }
+  filterToggleBtn.textContent = filtersHidden ? 'Фільтри ▴' : 'Сховати фільтри ▾';
+  filterToggleBtn.classList.toggle('has-filters', filtersAreActive());
+  filterToggleBtn.title = filtersAreActive() ? 'Є увімкнені фільтри' : '';
+}
+
+var FilterToggleControl = L.Control.extend({
+  options: { position: 'bottomleft' },
+  onAdd: function () {
+    var box = L.DomUtil.create('div', 'filter-toggle-box');
+    filterToggleBtn = document.createElement('button');
+    filterToggleBtn.type = 'button';
+    filterToggleBtn.className = 'filter-toggle';
+    filterToggleBtn.addEventListener('click', function () {
+      filtersHidden = !filtersHidden;
+      updateFilterToggle();
+    });
+    box.appendChild(filterToggleBtn);
+    L.DomEvent.disableClickPropagation(box);
+    L.DomEvent.disableScrollPropagation(box);
+    return box;
+  }
+});
+map.addControl(new FilterToggleControl());
 
 var FilterControl = L.Control.extend({
   options: { position: 'bottomleft' },
@@ -252,3 +318,59 @@ var HromadaControl = L.Control.extend({
   }
 });
 map.addControl(new HromadaControl());
+
+// ---- підкладки (вибір основи мапи) ----
+function esriUrl(name) {
+  return 'https://server.arcgisonline.com/ArcGIS/rest/services/' + name + '/MapServer/tile/{z}/{y}/{x}';
+}
+// прибираємо підкладку, яку додав qgis2web, і додаємо власний набір
+var oldTiles = [];
+map.eachLayer(function (l) { if (l instanceof L.TileLayer) { oldTiles.push(l); } });
+oldTiles.forEach(function (l) { map.removeLayer(l); });
+
+var baseMaps = {
+  'Світла (основна)': L.tileLayer(esriUrl('Canvas/World_Light_Gray_Base'),
+    { attribution: 'Tiles &copy; Esri', maxZoom: 28, maxNativeZoom: 16 }),
+  'Супутник': L.tileLayer(esriUrl('World_Imagery'),
+    { attribution: 'Tiles &copy; Esri, Maxar, Earthstar Geographics', maxZoom: 28, maxNativeZoom: 18 }),
+  'OpenStreetMap': L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+    { attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors', maxZoom: 28, maxNativeZoom: 19 })
+};
+baseMaps['Світла (основна)'].addTo(map);
+L.control.layers(baseMaps, null, { position: 'topleft', collapsed: true }).addTo(map);
+
+// ---- автоперемикання основи: при наближенні «Світла» змінюється на OpenStreetMap ----
+// AUTO_OSM_ZOOM: рівень масштабу, з якого вмикається OpenStreetMap (більше число = пізніше).
+// Щоб вимкнути автоперемикання, поставте 99.
+var AUTO_OSM_ZOOM = 12;
+var lightMap = baseMaps['Світла (основна)'];
+var osmMap = baseMaps['OpenStreetMap'];
+var autoSwitched = false;   // true, якщо основу змінила мапа, а не користувач
+var autoBusy = false;
+var prevZoom = null;
+
+function swapBase(from, to) {
+  autoBusy = true;
+  map.removeLayer(from);
+  map.addLayer(to);
+  autoBusy = false;
+}
+function autoBasemap() {
+  var z = map.getZoom();
+  var wasHigh = prevZoom !== null && prevZoom >= AUTO_OSM_ZOOM;
+  var isHigh = z >= AUTO_OSM_ZOOM;
+  if (isHigh && !wasHigh && map.hasLayer(lightMap)) {
+    swapBase(lightMap, osmMap);
+    autoSwitched = true;
+  } else if (!isHigh && wasHigh && autoSwitched && map.hasLayer(osmMap)) {
+    swapBase(osmMap, lightMap);
+    autoSwitched = false;
+  }
+  prevZoom = z;
+}
+// якщо основу вибрав сам користувач, автоперемикання більше її не чіпає
+map.on('baselayerchange', function () { if (!autoBusy) { autoSwitched = false; } });
+map.on('zoomend', autoBasemap);
+autoBasemap();
+
+updateFilterToggle();

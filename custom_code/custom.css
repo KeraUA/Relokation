@@ -1,25 +1,26 @@
 /* qgis2web custom CSS. Loaded after the generated map styles. */
+.leaflet-tooltip { white-space: normal !important; width: 170px; text-align: left; }
 
-.leaflet-tooltip {
-  white-space: normal !important;
-  width: 170px;
-  text-align: left;
-}
-
+/* пошук */
 .search-box { background: #fff; padding: 6px; border-radius: 4px; box-shadow: 0 1px 5px rgba(0,0,0,0.4); width: 260px; }
 .search-box input { width: 100%; box-sizing: border-box; padding: 6px; font-size: 13px; border: 1px solid #bbb; border-radius: 3px; }
 .search-row { padding: 6px; font-size: 13px; cursor: pointer; border-bottom: 1px solid #eee; }
 .search-row:hover { background: #eef3f8; }
 .search-empty { padding: 6px; font-size: 13px; color: #777; }
 
+/* фільтри */
 .filter-box { background: #fff; padding: 8px 10px; border-radius: 4px; box-shadow: 0 1px 5px rgba(0,0,0,0.4); font-size: 13px; }
 .filter-title { font-weight: bold; margin-bottom: 4px; }
 .filter-row { display: block; margin: 3px 0; cursor: pointer; }
 .filter-row input { margin-right: 6px; vertical-align: middle; }
 .filter-symbol { margin-right: 5px; font-size: 14px; }
 .filter-counter { margin-top: 6px; color: #666; font-size: 12px; }
-
 .category-select { width: 250px; max-width: 100%; padding: 5px; font-size: 13px; border: 1px solid #bbb; border-radius: 3px; background: #fff; }
+
+/* кнопка «Фільтри» (показати / сховати панелі) */
+.filter-toggle { background: #fff; border: 0; padding: 7px 12px; border-radius: 4px; box-shadow: 0 1px 5px rgba(0,0,0,0.4); font-size: 13px; cursor: pointer; }
+.filter-toggle.has-filters { background: #1565C0; color: #fff; }
+.filters-hidden .filter-box { display: none; }
 
 /* мапа на все вікно браузера */
 html, body { height: 100%; margin: 0; padding: 0; }
@@ -31,4 +32,3 @@ body #map { width: 100% !important; height: 100vh !important; height: 100dvh !im
   .category-select { width: 200px; }
   .filter-box { font-size: 12px; padding: 6px 8px; }
 }
-
