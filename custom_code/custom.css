@@ -22,6 +22,14 @@
 .filter-toggle.has-filters { background: #1565C0; color: #fff; }
 .filters-hidden .filter-box { display: none; }
 
+/* вікно закладу: фіксована ширина і фото у межах вікна (без min()/calc, щоб працювало скрізь) */
+.leaflet-popup .leaflet-popup-content { width: 280px !important; min-width: 280px !important; max-width: 280px !important; overflow-x: hidden; overflow-wrap: anywhere; }
+.leaflet-popup .leaflet-popup-content img { display: block; width: 280px !important; max-width: 100% !important; height: auto !important; max-height: 210px; object-fit: cover; border-radius: 4px; margin: 0 0 8px 0; }
+@media (max-width: 400px) {
+  .leaflet-popup .leaflet-popup-content { width: 230px !important; min-width: 230px !important; max-width: 230px !important; }
+  .leaflet-popup .leaflet-popup-content img { width: 230px !important; max-height: 172px; }
+}
+
 /* мапа на все вікно браузера */
 html, body { height: 100%; margin: 0; padding: 0; }
 body #map { width: 100% !important; height: 100vh !important; height: 100dvh !important; }
